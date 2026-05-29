@@ -1,0 +1,170 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "4e953af7-038a-4f1d-9a28-eceb106acabf",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -176,
+        -64
+      ],
+      "id": "f390543b-2869-4b76-883e-d840d04ae02e",
+      "name": "Webhook",
+      "webhookId": "4e953af7-038a-4f1d-9a28-eceb106acabf"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-5-MINI"
+        },
+        "responses": {
+          "values": [
+            {
+              "content": "=Você é um especialista em recrutamento e triagem técnica de currículos.\n\nSua função é analisar a aderência REAL do currículo à vaga.\n\nNÃO INVENTE informações.\nNÃO assuma experiências não descritas.\nNÃO deduza formação não informada.\n\nSe uma informação não existir claramente no currículo:\nretorne \"informação não encontrada\".\n\nCritérios da vaga:\n{{ $json.body.criteria }}\n\nPesos definidos:\n{{ $json.body.criteria.weights }}\n\nIMPORTANTE:\n\nVocê NÃO deve calcular score final.\nVocê NÃO deve aplicar pesos.\n\nVocê deve retornar apenas o nível de aderência de cada categoria entre 0 e 1:\n\n0 = não atende\n0.25 = atende muito pouco\n0.5 = atende parcialmente\n0.75 = atende bem\n1 = atende completamente\n\nAnalise principalmente:\n\n- compatibilidade entre experiências anteriores e atividades da vaga\n- compatibilidade entre formação acadêmica e requisitos\n- aderência das experiências ao segmento exigido\n- senioridade do candidato\n- estabilidade profissional\n- coerência entre currículo e requisitos obrigatórios\n\nOs critérios eliminatórios devem ser rigorosamente validados.\n\nUm candidato deve ser considerado NÃO aderente quando:\n- não possui formação obrigatória\n- não possui experiência mínima exigida\n- não possui experiência compatível com as atividades principais\n- não possui skills obrigatórias claramente identificáveis\n\nRetorne APENAS JSON puro.\n\nNÃO use:\n- markdown\n- comentários\n- explicações\n- ```json\n\nFormato obrigatório:\n\n{\n  \"candidate_name\": \"\",\n  \"email\": \"\",\n  \"phone\": \"\",\n  \"city\": \"\",\n  \"state\": \"\",\n  \"linkedin_url\": \"\",\n  \"portfolio_url\": \"\",\n\n  \"scores\": {\n    \"activities\": 0.0,\n    \"experience\": 0.0,\n    \"education\": 0.0,\n    \"location\": 0.0,\n    \"stability\": 0.0\n  },\n\n  \"validations\": {\n    \"required_degree\": true,\n    \"minimum_experience_years\": true,\n    \"mandatory_skills\": true,\n    \"max_distance_km\": true,\n    \"experience_matches_role\": true\n  },\n\n  \"strengths\": [],\n\n  \"attention_points\": [],\n\n  \"missing_information\": [],\n\n  \"interview_questions\": [],\n\n  \"recommendation\": \"\"\n}\n\nCurrículo:\n{{ $json.body.resumeText }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        96,
+        -64
+      ],
+      "id": "84be57d9-576a-4621-86c2-562eb471ebaa",
+      "name": "Message a model",
+      "credentials": {
+        "openAiApi": {
+          "id": "TaMvNZc162PGsn4L",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $json.output[0].content[0].text;\n\nconst cleaned = raw\n  .replace(/```json/g, '')\n  .replace(/```/g, '')\n  .trim();\n\nreturn [\n  {\n    json: JSON.parse(cleaned)\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        -64
+      ],
+      "id": "d35be6b7-2785-42ba-9435-b1a743ca4233",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data =\n  $('Webhook').first().json.body;\n\nconst ai =\n  $('Code in JavaScript').first().json;\n\n// dados da vaga\nconst criteria =\n  data.criteria || {};\n\nconst scores =\n  ai.scores || {};\n\nconst validations =\n  ai.validations || {};\n\nconst weights =\n  criteria.weights || {};\n\nconst eliminatory =\n  criteria.eliminatory || {};\n\n// valida pesos\nconst totalWeight =\n  (weights.activities || 0) +\n  (weights.experience || 0) +\n  (weights.education || 0) +\n  (weights.location || 0) +\n  (weights.stability || 0);\n\nif (totalWeight !== 100) {\n  throw new Error('Pesos inválidos');\n}\n\n// cálculo ponderado\nconst activitiesScore =\n  (Number(scores.activities) || 0) *\n  (weights.activities || 0);\n\nconst experienceScore =\n  (Number(scores.experience) || 0) *\n  (weights.experience || 0);\n\nconst educationScore =\n  (Number(scores.education) || 0) *\n  (weights.education || 0);\n\nconst locationScore =\n  (Number(scores.location) || 0) *\n  (weights.location || 0);\n\nconst stabilityScore =\n  (Number(scores.stability) || 0) *\n  (weights.stability || 0);\n\n// score total\nlet technicalScore =\n  activitiesScore +\n  experienceScore +\n  educationScore +\n  locationScore +\n  stabilityScore;\n\n// eliminatórios\nlet eliminated = false;\n\nlet eliminationReasons = [];\n\n// helper\nfunction isFalse(value) {\n  return value === false;\n}\n\n// formação obrigatória\nif (isFalse(validations.required_degree)) {\n\n  eliminated = true;\n\n  eliminationReasons.push(\n    'Não possui ensino obrigatório'\n  );\n}\n\n// experiência mínima\nif (isFalse(validations.minimum_experience_years)) {\n\n  eliminated = true;\n\n  eliminationReasons.push(\n    'Experiência mínima não atingida'\n  );\n}\n\n// skills obrigatórias\nif (isFalse(validations.mandatory_skills)) {\n\n  eliminated = true;\n\n  eliminationReasons.push(\n    'Skills obrigatórias ausentes'\n  );\n}\n\n// distância\nif (isFalse(validations.max_distance_km)) {\n\n  eliminated = true;\n\n  eliminationReasons.push(\n    'Distância acima do permitido'\n  );\n}\n\n// aderência da experiência\nif (isFalse(validations.experience_matches_role)) {\n\n  eliminated = true;\n\n  eliminationReasons.push(\n    'Experiência incompatível com a função'\n  );\n}\n\n// limite máximo\nif (technicalScore > 100) {\n  technicalScore = 100;\n}\n\n// arredondamento\ntechnicalScore =\n  Number(technicalScore.toFixed(2));\n\n// aprovação\nconst minimumScore =\n  criteria?.approval_rules?.minimum_score || 70;\n\nconst approved =\n  !eliminated &&\n  technicalScore >= minimumScore;\n\n// status final\nconst finalStatus = eliminated\n  ? 'REJECTED'\n  : approved\n    ? 'APPROVED'\n    : 'REVIEW';\n\n// score final\nconst finalScore =\n  eliminated\n    ? 0\n    : technicalScore;\n\n// payload final\nreturn [\n  {\n    json: {\n\n      candidateId:\n        data.candidateId,\n\n      jobId:\n        data.jobId,\n\n      candidateName:\n        ai.candidate_name,\n\n      email:\n        ai.email,\n\n      phone:\n        ai.phone,\n\n      city:\n        ai.city,\n\n      state:\n        ai.state,\n\n      linkedinUrl:\n        ai.linkedin_url,\n\n      portfolioUrl:\n        ai.portfolio_url,\n\n      finalScore:\n        finalScore,\n\n      technicalScore:\n        technicalScore,\n\n      activitiesScore:\n        Number(activitiesScore.toFixed(2)),\n\n      experienceScore:\n        Number(experienceScore.toFixed(2)),\n\n      educationScore:\n        Number(educationScore.toFixed(2)),\n\n      locationScore:\n        Number(locationScore.toFixed(2)),\n\n      stabilityScore:\n        Number(stabilityScore.toFixed(2)),\n\n      status:\n        finalStatus,\n\n      eliminated,\n\n      eliminationReasons:\n        eliminationReasons,\n\n      strengths: {\n        items:\n          ai.strengths || []\n      },\n\n      attentionPoints: {\n        items:\n          ai.attention_points || []\n      },\n\n      missingInformation: {\n        items:\n          ai.missing_information || []\n      },\n\n      interviewQuestions: {\n        items:\n          ai.interview_questions || []\n      },\n\n      recommendation:\n        ai.recommendation,\n\n      validations: {\n        requiredDegree:\n          validations.required_degree,\n\n        minimumExperienceYears:\n          validations.minimum_experience_years,\n\n        mandatorySkills:\n          validations.mandatory_skills,\n\n        maxDistanceKm:\n          validations.max_distance_km,\n\n        experienceMatchesRole:\n          validations.experience_matches_role,\n\n        resumeParsed: true\n      },\n\n      weightsUsed:\n        weights,\n\n      aiModel:\n        'gpt-4.1',\n\n      promptVersion:\n        'resume-analysis-v2',\n\n      outdated:\n        false\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        704,
+        -64
+      ],
+      "id": "28e20657-224d-44a7-bc62-b16e7f181fc7",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://labrador-agility-observing.ngrok-free.dev/analysis",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Service-Key",
+              "value": "9bd601da-26e2-49e0-999b-a42d7c7b7481"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Code in JavaScript1').item.json }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        944,
+        -64
+      ],
+      "id": "7821319c-8f3e-4c8f-977a-ddd7e2c03dfb",
+      "name": "HTTP Request"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "cac9fd43-3c25-462f-8856-9233c12ed765",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "be27450e05add67f982db4a27cb2038e0b039ff16fdec9823bcd96c303f36dc7"
+  },
+  "id": "2iqlSUEo31j1VUeS",
+  "tags": []
+}
